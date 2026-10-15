@@ -11,7 +11,7 @@ import (
 func TestDeleteBadgeCommand(t *testing.T) {
 	t.Run("Does not have badge", func(t *testing.T) {
 		mockDB := new(MockDBClient)
-		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"other_badge"}, "John Doe", nil)
+		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"other_badge"}, "John Doe", "john@example.com", nil)
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)
 		userIDFlag = ""
@@ -26,7 +26,7 @@ func TestDeleteBadgeCommand(t *testing.T) {
 	})
 	t.Run("Success path", func(t *testing.T) {
 		mockDB := new(MockDBClient)
-		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"week_streak"}, "John Doe", nil)
+		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"week_streak"}, "John Doe", "john@example.com", nil)
 		mockDB.On("DeleteBadgeFromUser", mock.Anything, "user123", "week_streak").Return(nil)
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)

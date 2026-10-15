@@ -36,7 +36,7 @@ var listBadgesCmd = &cobra.Command{
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
-		badges, userName, err := dbClient.GetUserBadges(ctx, userID)
+		badges, userName, _, err := dbClient.GetUserBadges(ctx, userID)
 		if err != nil {
 			return err
 		}

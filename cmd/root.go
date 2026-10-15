@@ -11,11 +11,13 @@ import (
 )
 
 var (
-	envFile  string
-	dbURL    string
-	dbName   string
-	appURL   string
-	dbClient db.DBClient
+	envFile       string
+	dbURL         string
+	dbName        string
+	appURL        string
+	notifierURL   string
+	notifierToken string
+	dbClient      db.DBClient
 )
 
 // RootCmd represents the base command when called without any subcommands.
@@ -39,6 +41,17 @@ var RootCmd = &cobra.Command{
 
 		if appURL == "" {
 			appURL = os.Getenv("JORBITES_URL")
+		}
+
+		if notifierURL == "" {
+			notifierURL = os.Getenv("JORBITES_NOTIFIER_URL")
+		}
+
+		if notifierToken == "" {
+			notifierToken = os.Getenv("JORBITES_NOTIFIER_API_KEY")
+			if notifierToken == "" {
+				notifierToken = os.Getenv("JORBITES_NOTIFIER_TOKEN")
+			}
 		}
 
 		if appURL == "" {
@@ -80,6 +93,8 @@ func init() {
 	RootCmd.PersistentFlags().StringVar(&dbURL, "db-url", "", "MongoDB connection URI (overrides DATABASE_URL/MONGO_URI)")
 	RootCmd.PersistentFlags().StringVar(&dbName, "db-name", "", "MongoDB database name (overrides MONGO_DB)")
 	RootCmd.PersistentFlags().StringVar(&appURL, "app-url", "", "Jorbites Next.js application URL (overrides JORBITES_URL)")
+	RootCmd.PersistentFlags().StringVar(&notifierURL, "notifier-url", "", "Jorbites Notifier service URL (overrides JORBITES_NOTIFIER_URL)")
+	RootCmd.PersistentFlags().StringVar(&notifierToken, "notifier-token", "", "Jorbites Notifier API key/token (overrides JORBITES_NOTIFIER_API_KEY/JORBITES_NOTIFIER_TOKEN)")
 }
 
 func loadEnv() {
@@ -106,4 +121,20 @@ func GetAppURL() string {
 
 func SetAppURL(url string) {
 	appURL = url
+}
+
+func GetNotifierURL() string {
+	return notifierURL
+}
+
+func SetNotifierURL(url string) {
+	notifierURL = url
+}
+
+func GetNotifierToken() string {
+	return notifierToken
+}
+
+func SetNotifierToken(token string) {
+	notifierToken = token
 }

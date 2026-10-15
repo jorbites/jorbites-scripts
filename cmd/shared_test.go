@@ -24,9 +24,9 @@ func (m *MockDBClient) DeleteBadgeFromUser(ctx context.Context, userID string, b
 	args := m.Called(ctx, userID, badgeName)
 	return args.Error(0)
 }
-func (m *MockDBClient) GetUserBadges(ctx context.Context, userID string) ([]string, string, error) {
+func (m *MockDBClient) GetUserBadges(ctx context.Context, userID string) ([]string, string, string, error) {
 	args := m.Called(ctx, userID)
-	return args.Get(0).([]string), args.String(1), args.Error(2)
+	return args.Get(0).([]string), args.String(1), args.String(2), args.Error(3)
 }
 func (m *MockDBClient) Close(ctx context.Context) error {
 	return nil

@@ -15,6 +15,7 @@ Assigns a badge to a specific user.
 * `--user-id`: Flag alternative to the positional `userID` argument.
 * `--badge`: Flag alternative to the positional `badgeName` argument.
 * `-f`, `--force`: Skip remote validation warning and confirmation prompt for unrecognized badge names.
+* `--skip-notification`: Skip sending email/push notification to `jorbites-notifier`.
 
 ## Features & Logic
 1. **Already Owned check**: The command checks the user's current badges first. If the user already possesses the badge, the CLI prints an info log and exits without redundant database writes.
@@ -26,6 +27,7 @@ Assigns a badge to a specific user.
    ```
    If `--force` is used, the confirmation prompt is bypassed.
 4. **Offline Resilience**: If the Jorbites API is unreachable, a warning is printed, but the assignment proceeds to prevent blocking DB operations.
+5. **Jorbites Notifier Integration**: After a badge is successfully assigned in the database, the CLI dispatches a `NEW_BADGE` notification request to `jorbites-notifier` using the configured `JORBITES_NOTIFIER_URL` and `JORBITES_NOTIFIER_API_KEY` to trigger an email notification to the recipient. If the notifier is not configured, or if the user has no email address, a warning is printed and DB changes remain intact. Use `--skip-notification` to disable this behavior.
 
 ## Examples
 ### Standard assignment

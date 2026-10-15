@@ -17,6 +17,8 @@ The following variables are **strictly required**. If they are missing from both
 
 ### Optional Environment Variables
 * `MONGO_DB`: The target database name. If not set, it defaults to the database specified in the connection string path, or `example` as a fallback.
+* `JORBITES_NOTIFIER_URL`: The base URL of the `jorbites-notifier` service (e.g. `http://localhost:8080`). Used by `assign-badge` to dispatch email notifications.
+* `JORBITES_NOTIFIER_API_KEY` (or `JORBITES_NOTIFIER_TOKEN`): The API authentication key for `jorbites-notifier`.
 
 ---
 
@@ -27,6 +29,8 @@ You can override any environment variable on the fly using CLI flags:
 * `--db-url <string>`: MongoDB connection URI (overrides `DATABASE_URL` / `MONGO_URI`).
 * `--db-name <string>`: MongoDB database name (overrides `MONGO_DB`).
 * `--app-url <string>`: Jorbites Next.js app URL (overrides `JORBITES_URL`).
+* `--notifier-url <string>`: Jorbites Notifier service URL (overrides `JORBITES_NOTIFIER_URL`).
+* `--notifier-token <string>`: Jorbites Notifier API key/token (overrides `JORBITES_NOTIFIER_API_KEY` / `JORBITES_NOTIFIER_TOKEN`).
 
 ---
 

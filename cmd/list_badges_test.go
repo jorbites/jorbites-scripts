@@ -12,7 +12,7 @@ import (
 func TestListBadgesCommand(t *testing.T) {
 	t.Run("No badges assigned", func(t *testing.T) {
 		mockDB := new(MockDBClient)
-		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{}, "John Doe", nil)
+		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{}, "John Doe", "john@example.com", nil)
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)
 		userIDFlag = ""
@@ -27,7 +27,7 @@ func TestListBadgesCommand(t *testing.T) {
 	})
 	t.Run("Multiple badges", func(t *testing.T) {
 		mockDB := new(MockDBClient)
-		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"week_streak", "level_100"}, "John Doe", nil)
+		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{"week_streak", "level_100"}, "John Doe", "john@example.com", nil)
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)
 		userIDFlag = ""
@@ -44,7 +44,7 @@ func TestListBadgesCommand(t *testing.T) {
 	})
 	t.Run("DB error propagates", func(t *testing.T) {
 		mockDB := new(MockDBClient)
-		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{}, "", errors.New("connection failed"))
+		mockDB.On("GetUserBadges", mock.Anything, "user123").Return([]string{}, "", "", errors.New("connection failed"))
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)
 		userIDFlag = ""

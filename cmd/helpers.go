@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -11,11 +13,68 @@ import (
 )
 
 var (
-	userIDFlag    string
-	badgeFlag     string
-	forceFlag     bool
-	readerScanner *bufio.Scanner // helper for testing mock stdin
+	userIDFlag           string
+	badgeFlag            string
+	forceFlag            bool
+	skipNotificationFlag bool
+	readerScanner        *bufio.Scanner // helper for testing mock stdin
 )
+
+type NotificationPayload struct {
+	Type      string            `json:"type"`
+	Recipient string            `json:"recipient"`
+	Metadata  map[string]string `json:"metadata"`
+}
+
+func sendBadgeNotification(notifierURL, notifierToken, userID, userEmail, badgeName string) error {
+	if notifierURL == "" {
+		return fmt.Errorf("notifier URL is empty")
+	}
+	if notifierToken == "" {
+		return fmt.Errorf("notifier API key/token is empty")
+	}
+
+	cleanURL := strings.TrimSuffix(notifierURL, "/")
+	if !strings.HasSuffix(cleanURL, "/notifications") {
+		cleanURL += "/notifications"
+	}
+
+	payload := NotificationPayload{
+		Type:      "NEW_BADGE",
+		Recipient: userEmail,
+		Metadata: map[string]string{
+			"badgeName": badgeName,
+			"userId":    userID,
+		},
+	}
+
+	jsonData, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal notification payload: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, cleanURL, bytes.NewBuffer(jsonData))
+	if err != nil {
+		return fmt.Errorf("failed to create notification request: %w", err)
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", notifierToken)
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to send request to notifier: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("notifier responded with status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	return nil
+}
 
 func parseUserAndBadgeArgs(args []string) (string, string, error) {
 	var userID, badgeName string

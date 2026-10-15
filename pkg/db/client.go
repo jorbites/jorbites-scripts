@@ -15,7 +15,7 @@ import (
 type DBClient interface {
 	AssignBadgeToUser(ctx context.Context, userID string, badgeName string) error
 	DeleteBadgeFromUser(ctx context.Context, userID string, badgeName string) error
-	GetUserBadges(ctx context.Context, userID string) (badges []string, userName string, err error)
+	GetUserBadges(ctx context.Context, userID string) (badges []string, userName string, userEmail string, err error)
 	Close(ctx context.Context) error
 }
 
@@ -106,10 +106,10 @@ func (m *MongoClient) DeleteBadgeFromUser(ctx context.Context, userID string, ba
 	return nil
 }
 
-func (m *MongoClient) GetUserBadges(ctx context.Context, userID string) (badges []string, userName string, err error) {
+func (m *MongoClient) GetUserBadges(ctx context.Context, userID string) (badges []string, userName string, userEmail string, err error) {
 	objID, err := bson.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, "", fmt.Errorf("invalid user ID '%s': %w", userID, err)
+		return nil, "", "", fmt.Errorf("invalid user ID '%s': %w", userID, err)
 	}
 
 	collection := m.db.Collection("User")
@@ -117,21 +117,23 @@ func (m *MongoClient) GetUserBadges(ctx context.Context, userID string) (badges 
 
 	projection := bson.D{
 		{Key: "name", Value: 1},
+		{Key: "email", Value: 1},
 		{Key: "badges", Value: 1},
 	}
 	opts := options.FindOne().SetProjection(projection)
 
 	var result struct {
 		Name   string   `bson:"name"`
+		Email  string   `bson:"email"`
 		Badges []string `bson:"badges"`
 	}
 
 	err = collection.FindOne(ctx, filter, opts).Decode(&result)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
-			return nil, "", fmt.Errorf("user not found with ID '%s'", userID)
+			return nil, "", "", fmt.Errorf("user not found with ID '%s'", userID)
 		}
-		return nil, "", fmt.Errorf("failed to fetch user: %w", err)
+		return nil, "", "", fmt.Errorf("failed to fetch user: %w", err)
 	}
 
 	name := result.Name
@@ -144,7 +146,7 @@ func (m *MongoClient) GetUserBadges(ctx context.Context, userID string) (badges 
 		userBadges = []string{}
 	}
 
-	return userBadges, name, nil
+	return userBadges, name, result.Email, nil
 }
 
 func ParseDatabaseNameFromURI(uri string) string {
