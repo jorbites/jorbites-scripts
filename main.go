@@ -1,6 +1,6 @@
 package main
 
-import "github.com/jorbush/jorbites-scripts/cmd"
+import "github.com/jorbites/jorbites-scripts/cmd"
 
 func main() {
 	cmd.Execute()

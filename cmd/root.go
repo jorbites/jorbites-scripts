@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/joho/godotenv"
-	"github.com/jorbush/jorbites-scripts/pkg/db"
+	"github.com/jorbites/jorbites-scripts/pkg/db"
 	"github.com/spf13/cobra"
 )
 

@@ -1,4 +1,4 @@
-module github.com/jorbush/jorbites-scripts
+module github.com/jorbites/jorbites-scripts
 
 go 1.22.3
 
