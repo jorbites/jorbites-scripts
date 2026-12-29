@@ -13,9 +13,10 @@ import (
 )
 
 type ContestRecipe struct {
-	ID       string
-	Title    string
-	AuthorID string
+	ID         string
+	Title      string
+	AuthorID   string
+	AuthorName string
 }
 
 type PublicList struct {
@@ -220,6 +221,8 @@ func (m *MongoClient) GetPublicList(ctx context.Context, listID string) (*Public
 	defer func() { _ = cursor.Close(ctx) }()
 
 	recipesByID := make(map[string]ContestRecipe, len(listDoc.RecipeIDs))
+	authorObjIDs := make([]bson.ObjectID, 0, len(listDoc.RecipeIDs))
+	seenAuthorIDs := make(map[string]struct{}, len(listDoc.RecipeIDs))
 	for cursor.Next(ctx) {
 		var recipeDoc struct {
 			ID     bson.ObjectID `bson:"_id"`
@@ -230,14 +233,48 @@ func (m *MongoClient) GetPublicList(ctx context.Context, listID string) (*Public
 			return nil, fmt.Errorf("failed to decode recipe: %w", err)
 		}
 		idHex := recipeDoc.ID.Hex()
+		authorHex := recipeDoc.UserID.Hex()
 		recipesByID[idHex] = ContestRecipe{
 			ID:       idHex,
 			Title:    recipeDoc.Title,
-			AuthorID: recipeDoc.UserID.Hex(),
+			AuthorID: authorHex,
+		}
+		if _, exists := seenAuthorIDs[authorHex]; !exists {
+			seenAuthorIDs[authorHex] = struct{}{}
+			authorObjIDs = append(authorObjIDs, recipeDoc.UserID)
 		}
 	}
 	if err := cursor.Err(); err != nil {
 		return nil, fmt.Errorf("failed to iterate list recipes: %w", err)
+	}
+
+	authorNames := make(map[string]string, len(authorObjIDs))
+	if len(authorObjIDs) > 0 {
+		userCollection := m.db.Collection("User")
+		userFilter := bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: authorObjIDs}}}}
+		userProjection := bson.D{{Key: "name", Value: 1}}
+
+		userCursor, err := userCollection.Find(ctx, userFilter, options.Find().SetProjection(userProjection))
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch recipe authors: %w", err)
+		}
+		defer func() { _ = userCursor.Close(ctx) }()
+
+		for userCursor.Next(ctx) {
+			var userDoc struct {
+				ID   bson.ObjectID `bson:"_id"`
+				Name string        `bson:"name"`
+			}
+			if err := userCursor.Decode(&userDoc); err != nil {
+				return nil, fmt.Errorf("failed to decode recipe author: %w", err)
+			}
+			if userDoc.Name != "" {
+				authorNames[userDoc.ID.Hex()] = userDoc.Name
+			}
+		}
+		if err := userCursor.Err(); err != nil {
+			return nil, fmt.Errorf("failed to iterate recipe authors: %w", err)
+		}
 	}
 
 	seen := make(map[string]struct{}, len(listDoc.RecipeIDs))
@@ -248,6 +285,9 @@ func (m *MongoClient) GetPublicList(ctx context.Context, listID string) (*Public
 		}
 		if recipe, ok := recipesByID[idHex]; ok {
 			seen[idHex] = struct{}{}
+			if name, hasName := authorNames[recipe.AuthorID]; hasName {
+				recipe.AuthorName = name
+			}
 			publicList.Recipes = append(publicList.Recipes, recipe)
 		}
 	}

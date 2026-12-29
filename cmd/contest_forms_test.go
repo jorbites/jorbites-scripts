@@ -103,17 +103,17 @@ func TestExtractPathSegmentID(t *testing.T) {
 }
 
 func TestContestFormsCommand(t *testing.T) {
-	t.Run("Generates personalized voting links excluding own recipes from list ID", func(t *testing.T) {
+	t.Run("Generates personalized voting links grouped by username excluding own recipes", func(t *testing.T) {
 		mockDB := new(MockDBClient)
 		mockDB.On("GetPublicList", mock.Anything, "list123").Return(&db.PublicList{
 			ID:        "list123",
 			Name:      "Pizza Contest",
 			IsPrivate: false,
 			Recipes: []db.ContestRecipe{
-				{ID: "recipe1", Title: "Margherita", AuthorID: "authorA"},
-				{ID: "recipe2", Title: "Pepperoni", AuthorID: "authorB"},
-				{ID: "recipe3", Title: "Diavola", AuthorID: "authorA"},
-				{ID: "recipe4", Title: "Quattro Formaggi", AuthorID: "authorC"},
+				{ID: "recipe1", Title: "Margherita", AuthorID: "authorA", AuthorName: "Alice"},
+				{ID: "recipe2", Title: "Pepperoni", AuthorID: "authorB", AuthorName: "Bob"},
+				{ID: "recipe3", Title: "Diavola", AuthorID: "authorA", AuthorName: "Alice"},
+				{ID: "recipe4", Title: "Quattro Formaggi", AuthorID: "authorC", AuthorName: ""},
 			},
 		}, nil)
 
@@ -132,28 +132,36 @@ func TestContestFormsCommand(t *testing.T) {
 		require.NoError(t, err)
 
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-		// authorA votes on recipe2, recipe4 (2 links)
-		// authorB votes on recipe1, recipe3, recipe4 (3 links)
-		// authorC votes on recipe1, recipe2, recipe3 (3 links)
-		require.Len(t, lines, 8)
+		// Alice: (2 links) -> 3 lines
+		// Bob: (3 links) -> 4 lines
+		// authorC: (3 links, falls back to ID when AuthorName is empty) -> 4 lines
+		require.Len(t, lines, 11)
 
-		expectedPairs := []struct {
+		assert.Equal(t, "Alice:", lines[0])
+		assert.Equal(t, "Bob:", lines[3])
+		assert.Equal(t, "authorC:", lines[7])
+
+		expectedLinks := []struct {
+			lineIdx  int
 			recipeID string
 			authorID string
 			voterID  string
 		}{
-			{"recipe2", "authorB", "authorA"},
-			{"recipe4", "authorC", "authorA"},
-			{"recipe1", "authorA", "authorB"},
-			{"recipe3", "authorA", "authorB"},
-			{"recipe4", "authorC", "authorB"},
-			{"recipe1", "authorA", "authorC"},
-			{"recipe2", "authorB", "authorC"},
-			{"recipe3", "authorA", "authorC"},
+			{1, "recipe2", "authorB", "authorA"},
+			{2, "recipe4", "authorC", "authorA"},
+			{4, "recipe1", "authorA", "authorB"},
+			{5, "recipe3", "authorA", "authorB"},
+			{6, "recipe4", "authorC", "authorB"},
+			{8, "recipe1", "authorA", "authorC"},
+			{9, "recipe2", "authorB", "authorC"},
+			{10, "recipe3", "authorA", "authorC"},
 		}
 
-		for i, exp := range expectedPairs {
-			parsed, parseErr := url.Parse(lines[i])
+		for _, exp := range expectedLinks {
+			require.True(t, strings.HasPrefix(lines[exp.lineIdx], "- "), "expected bullet prefix on line %d: %q", exp.lineIdx, lines[exp.lineIdx])
+			rawURL := strings.TrimPrefix(lines[exp.lineIdx], "- ")
+
+			parsed, parseErr := url.Parse(rawURL)
 			require.NoError(t, parseErr)
 			assert.Equal(t, "https", parsed.Scheme)
 			assert.Equal(t, "docs.google.com", parsed.Host)
@@ -176,8 +184,8 @@ func TestContestFormsCommand(t *testing.T) {
 			Name:      "Ramen Contest",
 			IsPrivate: false,
 			Recipes: []db.ContestRecipe{
-				{ID: "r1", Title: "Shoyu", AuthorID: "u1"},
-				{ID: "r2", Title: "Tonkotsu", AuthorID: "u2"},
+				{ID: "r1", Title: "Shoyu", AuthorID: "u1", AuthorName: "Jordi"},
+				{ID: "r2", Title: "Tonkotsu", AuthorID: "u2", AuthorName: "Maria"},
 			},
 		}, nil)
 
@@ -200,29 +208,31 @@ func TestContestFormsCommand(t *testing.T) {
 		require.NoError(t, err)
 
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-		require.Len(t, lines, 1)
+		require.Len(t, lines, 2)
+		assert.Equal(t, "Jordi:", lines[0])
 
-		expected := defaultContestFormURL +
+		expected := "- " + defaultContestFormURL +
 			"?usp=pp_url" +
 			"&entry.342170842=" + url.QueryEscape("https://jorbites.com/recipes/r2") +
 			"&entry.767643834=u2" +
 			"&entry.245926083=" + url.QueryEscape("https://jorbites.com/profile/u1")
-		assert.Equal(t, expected, lines[0])
+		assert.Equal(t, expected, lines[1])
 
 		mockDB.AssertExpectations(t)
 	})
 
-	t.Run("External voter receives links for all recipes in the list", func(t *testing.T) {
+	t.Run("External voter resolves username and receives links for all recipes", func(t *testing.T) {
 		mockDB := new(MockDBClient)
 		mockDB.On("GetPublicList", mock.Anything, "list123").Return(&db.PublicList{
 			ID:        "list123",
 			Name:      "Judge List",
 			IsPrivate: false,
 			Recipes: []db.ContestRecipe{
-				{ID: "r1", Title: "Dish 1", AuthorID: "u1"},
-				{ID: "r2", Title: "Dish 2", AuthorID: "u2"},
+				{ID: "r1", Title: "Dish 1", AuthorID: "u1", AuthorName: "Alice"},
+				{ID: "r2", Title: "Dish 2", AuthorID: "u2", AuthorName: "Bob"},
 			},
 		}, nil)
+		mockDB.On("GetUserBadges", mock.Anything, "judge99").Return([]string{}, "Chef Judge", "judge@example.com", nil)
 
 		SetDBClient(mockDB)
 		defer SetDBClient(nil)
@@ -239,11 +249,14 @@ func TestContestFormsCommand(t *testing.T) {
 		require.NoError(t, err)
 
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-		require.Len(t, lines, 2)
-		assert.Contains(t, lines[0], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r1"))
-		assert.Contains(t, lines[0], "entry.245926083="+url.QueryEscape("https://jorbites.com/profile/judge99"))
-		assert.Contains(t, lines[1], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r2"))
+		require.Len(t, lines, 3)
+		assert.Equal(t, "Chef Judge:", lines[0])
+		assert.True(t, strings.HasPrefix(lines[1], "- "))
+		assert.Contains(t, lines[1], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r1"))
 		assert.Contains(t, lines[1], "entry.245926083="+url.QueryEscape("https://jorbites.com/profile/judge99"))
+		assert.True(t, strings.HasPrefix(lines[2], "- "))
+		assert.Contains(t, lines[2], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r2"))
+		assert.Contains(t, lines[2], "entry.245926083="+url.QueryEscape("https://jorbites.com/profile/judge99"))
 
 		mockDB.AssertExpectations(t)
 	})
@@ -255,8 +268,8 @@ func TestContestFormsCommand(t *testing.T) {
 			Name:      "Custom Form Contest",
 			IsPrivate: false,
 			Recipes: []db.ContestRecipe{
-				{ID: "r1", Title: "Dish 1", AuthorID: "u1"},
-				{ID: "r2", Title: "Dish 2", AuthorID: "u2"},
+				{ID: "r1", Title: "Dish 1", AuthorID: "u1", AuthorName: "Alice"},
+				{ID: "r2", Title: "Dish 2", AuthorID: "u2", AuthorName: "Bob"},
 			},
 		}, nil)
 
@@ -279,8 +292,10 @@ func TestContestFormsCommand(t *testing.T) {
 		err := RootCmd.Execute()
 		require.NoError(t, err)
 
-		line := strings.TrimSpace(buf.String())
-		assert.True(t, strings.HasPrefix(line, "https://docs.google.com/forms/d/e/custom-form/viewform?usp=pp_url&"))
+		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+		require.Len(t, lines, 2)
+		assert.Equal(t, "Alice:", lines[0])
+		assert.True(t, strings.HasPrefix(lines[1], "- https://docs.google.com/forms/d/e/custom-form/viewform?usp=pp_url&"))
 		mockDB.AssertExpectations(t)
 	})
 
@@ -328,8 +343,8 @@ func TestContestFormsCommand(t *testing.T) {
 			Name:      "Solo List",
 			IsPrivate: false,
 			Recipes: []db.ContestRecipe{
-				{ID: "r1", Title: "Dish 1", AuthorID: "u1"},
-				{ID: "r2", Title: "Dish 2", AuthorID: "u1"},
+				{ID: "r1", Title: "Dish 1", AuthorID: "u1", AuthorName: "Alice"},
+				{ID: "r2", Title: "Dish 2", AuthorID: "u1", AuthorName: "Alice"},
 			},
 		}, nil)
 

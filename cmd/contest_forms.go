@@ -35,7 +35,7 @@ var contestFormsCmd = &cobra.Command{
 	Use:     "contest-forms [listID-or-URL]",
 	Aliases: []string{"create-contest-forms", "generate-contest-forms"},
 	Short:   "Generate Google Form voting links for a Jorbites contest list",
-	Long: `Queries a public Jorbites list from MongoDB and prints prefilled Google Form voting links (one URL per line).
+	Long: `Queries a public Jorbites list from MongoDB and prints prefilled Google Form voting links grouped by participant username.
 
 For each participant who authored a recipe in the list, links are generated for every other participant's recipe (excluding their own).
 Pass --voter to generate links for a single user ID or profile URL.`,
@@ -73,18 +73,38 @@ Pass --voter to generate links for a single user ID or profile URL.`,
 			return err
 		}
 
+		var voterFilterName string
+		if voterFilter != "" {
+			foundInList := false
+			for _, recipe := range publicList.Recipes {
+				if recipe.AuthorID == voterFilter {
+					voterFilterName = recipe.AuthorName
+					foundInList = true
+					break
+				}
+			}
+			if !foundInList {
+				if _, userName, _, lookupErr := dbClient.GetUserBadges(ctx, voterFilter); lookupErr == nil && userName != "" && userName != "Unnamed User" {
+					voterFilterName = userName
+				}
+			}
+		}
+
 		formURL := strings.TrimSpace(contestFormURLFlag)
 		if formURL == "" {
 			formURL = defaultContestFormURL
 		}
 
-		links, err := generateContestFormLinks(appURL, formURL, publicList.Recipes, voterFilter)
+		groups, err := generateContestFormGroups(appURL, formURL, publicList.Recipes, voterFilter, voterFilterName)
 		if err != nil {
 			return err
 		}
 
-		for _, link := range links {
-			cmd.Println(link)
+		for _, group := range groups {
+			cmd.Printf("%s:\n", group.VoterName)
+			for _, link := range group.Links {
+				cmd.Printf("- %s\n", link)
+			}
 		}
 
 		return nil
@@ -130,14 +150,29 @@ func extractPathSegmentID(raw, expectedSegment string) (string, error) {
 	return segments[len(segments)-1], nil
 }
 
-func generateContestFormLinks(baseAppURL, formBaseURL string, recipes []db.ContestRecipe, voterFilter string) ([]string, error) {
+type voterContestLinks struct {
+	VoterID   string
+	VoterName string
+	Links     []string
+}
+
+func generateContestFormGroups(baseAppURL, formBaseURL string, recipes []db.ContestRecipe, voterFilter, voterFilterName string) ([]voterContestLinks, error) {
 	if len(recipes) == 0 {
 		return nil, fmt.Errorf("list contains no recipes")
 	}
 
-	var voters []string
+	type voterInfo struct {
+		id   string
+		name string
+	}
+
+	var voters []voterInfo
 	if voterFilter != "" {
-		voters = []string{voterFilter}
+		name := strings.TrimSpace(voterFilterName)
+		if name == "" {
+			name = voterFilter
+		}
+		voters = []voterInfo{{id: voterFilter, name: name}}
 	} else {
 		seenVoters := make(map[string]struct{}, len(recipes))
 		for _, recipe := range recipes {
@@ -146,33 +181,45 @@ func generateContestFormLinks(baseAppURL, formBaseURL string, recipes []db.Conte
 			}
 			if _, exists := seenVoters[recipe.AuthorID]; !exists {
 				seenVoters[recipe.AuthorID] = struct{}{}
-				voters = append(voters, recipe.AuthorID)
+				name := strings.TrimSpace(recipe.AuthorName)
+				if name == "" {
+					name = recipe.AuthorID
+				}
+				voters = append(voters, voterInfo{id: recipe.AuthorID, name: name})
 			}
 		}
 	}
 
 	cleanAppURL := strings.TrimSuffix(strings.TrimSpace(baseAppURL), "/")
-	links := make([]string, 0)
+	groups := make([]voterContestLinks, 0, len(voters))
 
-	for _, voterID := range voters {
-		voterProfileURL := fmt.Sprintf("%s/profile/%s", cleanAppURL, voterID)
+	for _, voter := range voters {
+		voterProfileURL := fmt.Sprintf("%s/profile/%s", cleanAppURL, voter.id)
+		links := make([]string, 0, len(recipes))
 		for _, recipe := range recipes {
-			if recipe.AuthorID == voterID {
+			if recipe.AuthorID == voter.id {
 				continue
 			}
 			recipeURL := fmt.Sprintf("%s/recipes/%s", cleanAppURL, recipe.ID)
 			links = append(links, buildContestFormURL(formBaseURL, recipeURL, recipe.AuthorID, voterProfileURL))
 		}
+		if len(links) > 0 {
+			groups = append(groups, voterContestLinks{
+				VoterID:   voter.id,
+				VoterName: voter.name,
+				Links:     links,
+			})
+		}
 	}
 
-	if len(links) == 0 {
+	if len(groups) == 0 {
 		if voterFilter != "" {
 			return nil, fmt.Errorf("no votable recipes found for voter '%s' (all recipes in the list belong to this user)", voterFilter)
 		}
 		return nil, fmt.Errorf("list must contain recipes from at least 2 different participants to generate voting links")
 	}
 
-	return links, nil
+	return groups, nil
 }
 
 func buildContestFormURL(formBaseURL, recipeURL, authorID, voterProfileURL string) string {
