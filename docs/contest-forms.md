@@ -24,17 +24,17 @@ Aliases: `create-contest-forms`, `generate-contest-forms`
    - `entry.342170842`: Recipe URL (`<JORBITES_URL>/recipes/<recipeId>`)
    - `entry.767643834`: Recipe author's user ID
    - `entry.245926083`: Voter's profile URL (`<JORBITES_URL>/profile/<voterUserId>`)
-4. **Grouped Output**: Prints each participant's username followed by their bulleted voting links (falling back to the user ID if the user has no display name).
+4. **Grouped Output**: Prints each participant's username followed by bulleted `- <Recipe Title>: <Form Link>` entries (falling back to the user ID / recipe ID if a name or title is missing).
 
 ## Examples
 ### Generate links from a public list URL
 ```bash
 $ ./jorbites-scripts contest-forms https://jorbites.com/lists/669b7be8f163ac944bc8a16e
 Alice:
-- https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
-- https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
+- Fries with love: https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
+- Crispy Patatas Bravas: https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
 Bob:
-- https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
+- Truffle Fries: https://docs.google.com/forms/d/e/1FAIpQLScze8Mi_GjtY6vEMNdtIDEMGKH4SqS0rRmB3UKzwPXKvRjhZQ/viewform?usp=pp_url&entry.342170842=...
 ```
 
 ### Generate links for a single participant (or external judge)

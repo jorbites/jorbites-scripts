@@ -103,7 +103,7 @@ Pass --voter to generate links for a single user ID or profile URL.`,
 		for _, group := range groups {
 			cmd.Printf("%s:\n", group.VoterName)
 			for _, link := range group.Links {
-				cmd.Printf("- %s\n", link)
+				cmd.Printf("- %s: %s\n", link.RecipeTitle, link.URL)
 			}
 		}
 
@@ -150,10 +150,15 @@ func extractPathSegmentID(raw, expectedSegment string) (string, error) {
 	return segments[len(segments)-1], nil
 }
 
+type contestVoteLink struct {
+	RecipeTitle string
+	URL         string
+}
+
 type voterContestLinks struct {
 	VoterID   string
 	VoterName string
-	Links     []string
+	Links     []contestVoteLink
 }
 
 func generateContestFormGroups(baseAppURL, formBaseURL string, recipes []db.ContestRecipe, voterFilter, voterFilterName string) ([]voterContestLinks, error) {
@@ -195,13 +200,20 @@ func generateContestFormGroups(baseAppURL, formBaseURL string, recipes []db.Cont
 
 	for _, voter := range voters {
 		voterProfileURL := fmt.Sprintf("%s/profile/%s", cleanAppURL, voter.id)
-		links := make([]string, 0, len(recipes))
+		links := make([]contestVoteLink, 0, len(recipes))
 		for _, recipe := range recipes {
 			if recipe.AuthorID == voter.id {
 				continue
 			}
+			recipeTitle := strings.TrimSpace(recipe.Title)
+			if recipeTitle == "" {
+				recipeTitle = recipe.ID
+			}
 			recipeURL := fmt.Sprintf("%s/recipes/%s", cleanAppURL, recipe.ID)
-			links = append(links, buildContestFormURL(formBaseURL, recipeURL, recipe.AuthorID, voterProfileURL))
+			links = append(links, contestVoteLink{
+				RecipeTitle: recipeTitle,
+				URL:         buildContestFormURL(formBaseURL, recipeURL, recipe.AuthorID, voterProfileURL),
+			})
 		}
 		if len(links) > 0 {
 			groups = append(groups, voterContestLinks{

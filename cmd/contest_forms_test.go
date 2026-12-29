@@ -142,24 +142,26 @@ func TestContestFormsCommand(t *testing.T) {
 		assert.Equal(t, "authorC:", lines[7])
 
 		expectedLinks := []struct {
-			lineIdx  int
-			recipeID string
-			authorID string
-			voterID  string
+			lineIdx     int
+			recipeTitle string
+			recipeID    string
+			authorID    string
+			voterID     string
 		}{
-			{1, "recipe2", "authorB", "authorA"},
-			{2, "recipe4", "authorC", "authorA"},
-			{4, "recipe1", "authorA", "authorB"},
-			{5, "recipe3", "authorA", "authorB"},
-			{6, "recipe4", "authorC", "authorB"},
-			{8, "recipe1", "authorA", "authorC"},
-			{9, "recipe2", "authorB", "authorC"},
-			{10, "recipe3", "authorA", "authorC"},
+			{1, "Pepperoni", "recipe2", "authorB", "authorA"},
+			{2, "Quattro Formaggi", "recipe4", "authorC", "authorA"},
+			{4, "Margherita", "recipe1", "authorA", "authorB"},
+			{5, "Diavola", "recipe3", "authorA", "authorB"},
+			{6, "Quattro Formaggi", "recipe4", "authorC", "authorB"},
+			{8, "Margherita", "recipe1", "authorA", "authorC"},
+			{9, "Pepperoni", "recipe2", "authorB", "authorC"},
+			{10, "Diavola", "recipe3", "authorA", "authorC"},
 		}
 
 		for _, exp := range expectedLinks {
-			require.True(t, strings.HasPrefix(lines[exp.lineIdx], "- "), "expected bullet prefix on line %d: %q", exp.lineIdx, lines[exp.lineIdx])
-			rawURL := strings.TrimPrefix(lines[exp.lineIdx], "- ")
+			expectedPrefix := "- " + exp.recipeTitle + ": "
+			require.True(t, strings.HasPrefix(lines[exp.lineIdx], expectedPrefix), "expected prefix %q on line %d: %q", expectedPrefix, exp.lineIdx, lines[exp.lineIdx])
+			rawURL := strings.TrimPrefix(lines[exp.lineIdx], expectedPrefix)
 
 			parsed, parseErr := url.Parse(rawURL)
 			require.NoError(t, parseErr)
@@ -211,7 +213,7 @@ func TestContestFormsCommand(t *testing.T) {
 		require.Len(t, lines, 2)
 		assert.Equal(t, "Jordi:", lines[0])
 
-		expected := "- " + defaultContestFormURL +
+		expected := "- Tonkotsu: " + defaultContestFormURL +
 			"?usp=pp_url" +
 			"&entry.342170842=" + url.QueryEscape("https://jorbites.com/recipes/r2") +
 			"&entry.767643834=u2" +
@@ -251,10 +253,10 @@ func TestContestFormsCommand(t *testing.T) {
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 		require.Len(t, lines, 3)
 		assert.Equal(t, "Chef Judge:", lines[0])
-		assert.True(t, strings.HasPrefix(lines[1], "- "))
+		assert.True(t, strings.HasPrefix(lines[1], "- Dish 1: "))
 		assert.Contains(t, lines[1], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r1"))
 		assert.Contains(t, lines[1], "entry.245926083="+url.QueryEscape("https://jorbites.com/profile/judge99"))
-		assert.True(t, strings.HasPrefix(lines[2], "- "))
+		assert.True(t, strings.HasPrefix(lines[2], "- Dish 2: "))
 		assert.Contains(t, lines[2], "entry.342170842="+url.QueryEscape("https://jorbites.com/recipes/r2"))
 		assert.Contains(t, lines[2], "entry.245926083="+url.QueryEscape("https://jorbites.com/profile/judge99"))
 
@@ -295,7 +297,7 @@ func TestContestFormsCommand(t *testing.T) {
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 		require.Len(t, lines, 2)
 		assert.Equal(t, "Alice:", lines[0])
-		assert.True(t, strings.HasPrefix(lines[1], "- https://docs.google.com/forms/d/e/custom-form/viewform?usp=pp_url&"))
+		assert.True(t, strings.HasPrefix(lines[1], "- Dish 2: https://docs.google.com/forms/d/e/custom-form/viewform?usp=pp_url&"))
 		mockDB.AssertExpectations(t)
 	})
 
