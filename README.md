@@ -30,6 +30,7 @@ The CLI supports the following subcommands. For detailed usage manuals, flags, a
 * [**`delete-badge`**](docs/delete-badge.md): Removes an assigned badge from a user.
 * [**`list-badges`**](docs/list-badges.md): Lists all badges currently assigned to a user.
 * [**`list-all-badges`**](docs/list-all-badges.md): Queries the Next.js API to show all badges available in the system.
+* [**`contest-forms`**](docs/contest-forms.md): Generates prefilled Google Form voting links for participants from a public Jorbites list.
 
 ---
 

@@ -12,10 +12,24 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+type ContestRecipe struct {
+	ID       string
+	Title    string
+	AuthorID string
+}
+
+type PublicList struct {
+	ID        string
+	Name      string
+	IsPrivate bool
+	Recipes   []ContestRecipe
+}
+
 type DBClient interface {
 	AssignBadgeToUser(ctx context.Context, userID string, badgeName string) error
 	DeleteBadgeFromUser(ctx context.Context, userID string, badgeName string) error
 	GetUserBadges(ctx context.Context, userID string) (badges []string, userName string, userEmail string, err error)
+	GetPublicList(ctx context.Context, listID string) (*PublicList, error)
 	Close(ctx context.Context) error
 }
 
@@ -147,6 +161,98 @@ func (m *MongoClient) GetUserBadges(ctx context.Context, userID string) (badges 
 	}
 
 	return userBadges, name, result.Email, nil
+}
+
+func (m *MongoClient) GetPublicList(ctx context.Context, listID string) (*PublicList, error) {
+	objID, err := bson.ObjectIDFromHex(listID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid list ID '%s': %w", listID, err)
+	}
+
+	listCollection := m.db.Collection("List")
+	listFilter := bson.D{{Key: "_id", Value: objID}}
+	listProjection := bson.D{
+		{Key: "name", Value: 1},
+		{Key: "isPrivate", Value: 1},
+		{Key: "recipeIds", Value: 1},
+	}
+
+	var listDoc struct {
+		Name      string          `bson:"name"`
+		IsPrivate *bool           `bson:"isPrivate"`
+		RecipeIDs []bson.ObjectID `bson:"recipeIds"`
+	}
+
+	err = listCollection.FindOne(ctx, listFilter, options.FindOne().SetProjection(listProjection)).Decode(&listDoc)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, fmt.Errorf("list not found with ID '%s'", listID)
+		}
+		return nil, fmt.Errorf("failed to fetch list: %w", err)
+	}
+
+	if listDoc.IsPrivate == nil || *listDoc.IsPrivate {
+		return nil, fmt.Errorf("list '%s' is private; only public lists can be used for contest voting", listID)
+	}
+
+	publicList := &PublicList{
+		ID:        listID,
+		Name:      listDoc.Name,
+		IsPrivate: false,
+		Recipes:   []ContestRecipe{},
+	}
+
+	if len(listDoc.RecipeIDs) == 0 {
+		return publicList, nil
+	}
+
+	recipeCollection := m.db.Collection("Recipe")
+	recipeFilter := bson.D{{Key: "_id", Value: bson.D{{Key: "$in", Value: listDoc.RecipeIDs}}}}
+	recipeProjection := bson.D{
+		{Key: "title", Value: 1},
+		{Key: "userId", Value: 1},
+	}
+
+	cursor, err := recipeCollection.Find(ctx, recipeFilter, options.Find().SetProjection(recipeProjection))
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch list recipes: %w", err)
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+
+	recipesByID := make(map[string]ContestRecipe, len(listDoc.RecipeIDs))
+	for cursor.Next(ctx) {
+		var recipeDoc struct {
+			ID     bson.ObjectID `bson:"_id"`
+			Title  string        `bson:"title"`
+			UserID bson.ObjectID `bson:"userId"`
+		}
+		if err := cursor.Decode(&recipeDoc); err != nil {
+			return nil, fmt.Errorf("failed to decode recipe: %w", err)
+		}
+		idHex := recipeDoc.ID.Hex()
+		recipesByID[idHex] = ContestRecipe{
+			ID:       idHex,
+			Title:    recipeDoc.Title,
+			AuthorID: recipeDoc.UserID.Hex(),
+		}
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate list recipes: %w", err)
+	}
+
+	seen := make(map[string]struct{}, len(listDoc.RecipeIDs))
+	for _, recipeObjID := range listDoc.RecipeIDs {
+		idHex := recipeObjID.Hex()
+		if _, dup := seen[idHex]; dup {
+			continue
+		}
+		if recipe, ok := recipesByID[idHex]; ok {
+			seen[idHex] = struct{}{}
+			publicList.Recipes = append(publicList.Recipes, recipe)
+		}
+	}
+
+	return publicList, nil
 }
 
 func ParseDatabaseNameFromURI(uri string) string {

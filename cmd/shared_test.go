@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 
+	"github.com/jorbites/jorbites-scripts/pkg/db"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -27,6 +28,13 @@ func (m *MockDBClient) DeleteBadgeFromUser(ctx context.Context, userID string, b
 func (m *MockDBClient) GetUserBadges(ctx context.Context, userID string) ([]string, string, string, error) {
 	args := m.Called(ctx, userID)
 	return args.Get(0).([]string), args.String(1), args.String(2), args.Error(3)
+}
+func (m *MockDBClient) GetPublicList(ctx context.Context, listID string) (*db.PublicList, error) {
+	args := m.Called(ctx, listID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*db.PublicList), args.Error(1)
 }
 func (m *MockDBClient) Close(ctx context.Context) error {
 	return nil
